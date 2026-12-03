@@ -1,0 +1,3 @@
+- Camera popups show the whole picture instead of cropping the top and bottom 🖼️
+- A popup takes the shape of its camera, so tall doorbells and dual-lens cameras fit 🚪
+- Full screen shows the whole picture too 📺
