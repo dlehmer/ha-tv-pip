@@ -1,0 +1,2 @@
+- Tall cameras get tall popups at their usual width, so you see them bigger and sharper 📐
+- With four cameras, tall ones sit four across when two rows wouldn't fit 🔲

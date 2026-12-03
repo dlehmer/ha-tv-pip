@@ -1,5 +1,10 @@
 # What's New ✨
 
+## 1.39.2 - Taller Camera Popups 📐
+
+- Tall cameras get tall popups at their usual width, so you see them bigger and sharper 📐
+- With four cameras, tall ones sit four across when two rows wouldn't fit 🔲
+
 ## 1.39.1 - Whole Camera Picture 🖼️
 
 - Camera popups show the whole picture instead of cropping the top and bottom 🖼️
