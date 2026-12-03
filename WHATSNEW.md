@@ -1,5 +1,11 @@
 # What's New ✨
 
+## 1.39.1 - Whole Camera Picture 🖼️
+
+- Camera popups show the whole picture instead of cropping the top and bottom 🖼️
+- A popup takes the shape of its camera, so tall doorbells and dual-lens cameras fit 🚪
+- Full screen shows the whole picture too 📺
+
 ## 1.39.0 - Wireless Debugging Setup 📶
 
 - TVs that only offer Wireless debugging (like newer Google TVs) can now be set up from Home Assistant 📶

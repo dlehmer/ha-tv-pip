@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.BufferedInputStream
@@ -401,6 +402,8 @@ class OverlayPlayerService : Service() {
             private set
         private var mediaContainerView: FrameLayout? = null
         private var normalParams: WindowManager.LayoutParams? = null
+        /** Width / height of the camera picture, once known; the popup takes its shape. */
+        private var contentAspect: Float? = null
         private var actionInFlight: Boolean = false
         val actionButtons = mutableListOf<ActionButton>()
         @Volatile private var mjpegRunning: Boolean = false
@@ -960,6 +963,15 @@ class OverlayPlayerService : Service() {
                 exoPlayer.volume = if (muted) 0f else 1f
                 exoPlayer.addListener(
                     object : Player.Listener {
+                        override fun onVideoSizeChanged(videoSize: VideoSize) {
+                            if (videoSize.width > 0 && videoSize.height > 0) {
+                                fitToContent(
+                                    videoSize.width * videoSize.pixelWidthHeightRatio,
+                                    videoSize.height.toFloat()
+                                )
+                            }
+                        }
+
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             val playerError = exoPlayer.playerError
                             if (playerError == null && playbackState == Player.STATE_READY) {
@@ -1068,7 +1080,7 @@ class OverlayPlayerService : Service() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 adjustViewBounds = true
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(Color.BLACK)
                 alpha = if (previewImageView == null) 1f else 0.01f
             }
@@ -1088,6 +1100,9 @@ class OverlayPlayerService : Service() {
                             val bitmap = BitmapFactory.decodeByteArray(frame, 0, frame.size)
                                 ?: error(getString(R.string.error_snapshot_unsupported_image))
                             mainHandler.post {
+                                if (!firstFrameRendered) {
+                                    fitToContent(bitmap.width.toFloat(), bitmap.height.toFloat())
+                                }
                                 streamImageView.setImageBitmap(bitmap)
                                 streamImageView.alpha = 1f
                                 previewImageView?.visibility = ImageView.GONE
@@ -1179,7 +1194,7 @@ class OverlayPlayerService : Service() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 adjustViewBounds = true
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(android.graphics.Color.BLACK)
             }
             root.addView(imageView)
@@ -1196,6 +1211,7 @@ class OverlayPlayerService : Service() {
                     }
                 }.onSuccess { bitmap ->
                     mainHandler.post {
+                        fitToContent(bitmap.width.toFloat(), bitmap.height.toFloat())
                         imageView.setImageBitmap(bitmap)
                         if (updateStateOnLoad) {
                             updatePlaybackState(
@@ -1340,8 +1356,8 @@ class OverlayPlayerService : Service() {
          * Slide to another slot and grow or shrink to match it, animated. Used when a
          * popup beside this one closes.
          */
-        fun moveTo(slot: Int, compact: Boolean, grid: Boolean) {
-            if (slot == this.slot && compact == this.compact && grid == this.grid) return
+        fun moveTo(slot: Int, compact: Boolean, grid: Boolean, force: Boolean = false) {
+            if (!force && slot == this.slot && compact == this.compact && grid == this.grid) return
             val view = overlayView
             val params = mediaParams
             if (view == null || params == null || expanded) {
@@ -1352,6 +1368,9 @@ class OverlayPlayerService : Service() {
                     saved.x = slotX()
                     saved.y = slotY()
                     saved.width = overlayWidth()
+                    if (saved.height > 0) {
+                        saved.height = if (textOverlayView != null) mediaHeightPx() else overlayHeight()
+                    }
                 }
                 return
             }
@@ -1394,6 +1413,44 @@ class OverlayPlayerService : Service() {
                 }
                 start()
             }
+        }
+
+        /**
+         * The camera's picture size is known: reshape the popup to match it so the whole
+         * frame shows (tall doorbells and stacked dual-lens cameras included). Popups sharing
+         * the screen keep their slot size and show the whole frame with bars at the sides.
+         */
+        fun fitToContent(width: Float, height: Float) {
+            if (width <= 0f || height <= 0f || closing) return
+            val aspect = width / height
+            val previous = contentAspect
+            if (previous != null && kotlin.math.abs(previous - aspect) < ASPECT_TOLERANCE) return
+            contentAspect = aspect
+            if (!fitsContentShape()) return
+            moveTo(slot, compact, grid, force = true)
+        }
+
+        /** A lone popup with no size given by the caller takes the camera's shape. */
+        private fun fitsContentShape(): Boolean =
+            !compact && style.width == null && style.height == null &&
+                streamType != StreamType.Notification
+
+        /** Video size for a lone popup: as wide as usual, as tall as the picture needs, within limits. */
+        private fun fittedMediaSize(): Pair<Int, Int>? {
+            val aspect = contentAspect ?: return null
+            if (!fitsContentShape()) return null
+            val screenHeight = resources.displayMetrics.heightPixels
+            val maxHeight = minOf(
+                MAX_FITTED_MEDIA_HEIGHT_PX,
+                (screenHeight * MAX_FITTED_SCREEN_FRACTION).toInt()
+            ).coerceAtLeast(OVERLAY_HEIGHT_PX)
+            var w = OVERLAY_WIDTH_PX
+            var h = (w / aspect).toInt()
+            if (h > maxHeight) {
+                h = maxHeight
+                w = (h * aspect).toInt().coerceAtLeast(MIN_FITTED_WIDTH_PX)
+            }
+            return w to h.coerceAtLeast(MIN_MEDIA_HEIGHT_PX)
         }
 
         /** Keep a separate text footer window lined up under (or over) the video. */
@@ -1505,7 +1562,7 @@ class OverlayPlayerService : Service() {
                 style.position == NotificationPosition.BottomLeft
 
         fun overlayWidth(): Int =
-            if (compact) {
+            fittedMediaSize()?.first ?: if (compact) {
                 COMPACT_WIDTH_PX
             } else {
                 style.width ?: if (streamType == StreamType.Notification) {
@@ -1516,7 +1573,8 @@ class OverlayPlayerService : Service() {
             }
 
         /** Height of the video area when the popup isn't given an explicit size. */
-        private fun mediaHeightPx(): Int = if (compact) COMPACT_HEIGHT_PX else OVERLAY_HEIGHT_PX
+        private fun mediaHeightPx(): Int =
+            fittedMediaSize()?.second ?: if (compact) COMPACT_HEIGHT_PX else OVERLAY_HEIGHT_PX
 
         /** Distance from the screen edge: popups sit side by side, one per slot. */
         fun slotX(): Int =
@@ -1664,6 +1722,12 @@ class OverlayPlayerService : Service() {
         private const val OVERLAY_WIDTH_PX = 640
         private const val OVERLAY_HEIGHT_PX = 360
         private const val MIN_MEDIA_HEIGHT_PX = 120
+        /** A lone popup grows taller for tall cameras, up to this (and a share of the screen). */
+        private const val MAX_FITTED_MEDIA_HEIGHT_PX = 600
+        private const val MAX_FITTED_SCREEN_FRACTION = 0.6f
+        /** Narrowest a tall camera's popup gets, so its title and door button still fit. */
+        private const val MIN_FITTED_WIDTH_PX = 440
+        private const val ASPECT_TOLERANCE = 0.02f
         private const val MIN_FOOTER_HEIGHT_PX = 1
         private const val NOTIFICATION_WIDTH_PX = 512
         private const val NOTIFICATION_CORNER_RADIUS_PX = 18f
