@@ -92,29 +92,27 @@ class OverlayPlayerService : Service() {
         popups.firstOrNull { it.expanded }?.setExpanded(false)
         val sameCamera = popup.key?.let { key -> popups.firstOrNull { it.key == key } }
         if (sameCamera != null) {
-            // Same camera again: take over its place and size.
+            // Same camera again: take over its place.
             popup.slot = sameCamera.slot
-            popup.compact = sameCamera.compact
-            popup.grid = sameCamera.grid
             removePopup(sameCamera)
         } else {
             while (popups.size >= MAX_POPUPS) {
                 removePopup(popups.first())
             }
-            // Room for one more: a fourth popup turns the row into a two-by-two grid.
-            reflow(extra = 1)
-            popup.slot = popups.size
-            popup.grid = popups.size + 1 >= GRID_THRESHOLD
-            popup.compact = popup.grid || popups.isNotEmpty()
+            popup.slot = (popups.maxOfOrNull { it.slot } ?: -1) + 1
         }
         // The dark layer goes in first so it sits underneath every popup.
         showDim(popup.dimPercent)
         popups += popup
+        // Place everyone, the new popup included, before its window is added.
+        relayout()
         if (!popup.show()) {
             popups.remove(popup)
             if (popups.isEmpty()) {
                 removeDim()
                 stopSelf()
+            } else {
+                relayout()
             }
             return
         }
@@ -145,7 +143,7 @@ class OverlayPlayerService : Service() {
                 removeDim()
                 stopSelf()
             } else if (!closingAll) {
-                reflow()
+                relayout()
                 popups.lastOrNull { it.selectable && !it.closing }?.let { focusPopup(it) }
             }
         }
@@ -214,22 +212,74 @@ class OverlayPlayerService : Service() {
     }
 
     /**
-     * Close the gaps: the remaining popups slide over in order, and whichever is first
-     * grows to full size while the others stay compact.
+     * Place every popup. Each keeps its usual width and is as tall as its camera's
+     * picture needs (a tall doorbell gets a tall popup), within the screen. One to three
+     * popups sit in a row (the first full size, the rest compact); four are tiled two by
+     * two, or, when tall cameras wouldn't fit in two rows, sit four across. Popups slide
+     * to their new places whenever one opens, closes or learns its picture's shape.
      */
-    private fun reflow(extra: Int = 0) {
+    private fun relayout() {
         val active = popups.filter { !it.closing }.sortedBy { it.slot }
-        val grid = active.size + extra >= GRID_THRESHOLD
-        active.forEachIndexed { index, popup ->
-            popup.moveTo(slot = index, compact = grid || index > 0, grid = grid)
+        if (active.isEmpty()) return
+        val metrics = resources.displayMetrics
+        val screenWidth = metrics.widthPixels
+        val screenHeight = metrics.heightPixels
+        val margin = OVERLAY_MARGIN_PX
+        val gap = SLOT_GAP_PX
+
+        fun mediaHeight(popup: Popup, width: Int, compact: Boolean): Int {
+            val room = screenHeight - 2 * margin - popup.footerHeightEstimate()
+            return popup.naturalMediaHeight(width, compact)
+                .coerceAtMost(room.coerceAtLeast(MIN_MEDIA_HEIGHT_PX))
+        }
+
+        if (active.size < GRID_THRESHOLD) {
+            var x = margin
+            active.forEachIndexed { index, popup ->
+                val compact = index > 0
+                val width = if (compact) COMPACT_WIDTH_PX else popup.fullWidth()
+                popup.place(
+                    slot = index, compact = compact, grid = false,
+                    x = x, y = margin, width = width,
+                    mediaHeight = mediaHeight(popup, width, compact)
+                )
+                x += width + gap
+            }
+            return
+        }
+
+        val gridHeights = active.map { mediaHeight(it, COMPACT_WIDTH_PX, compact = true) }
+        fun rowHeight(row: Int): Int = active.indices
+            .filter { it / GRID_COLUMNS == row }
+            .maxOf { gridHeights[it] + active[it].footerHeightEstimate() }
+        val firstRow = rowHeight(0)
+        val twoRowsFit = 2 * margin + firstRow + gap + rowHeight(1) <= screenHeight
+        if (twoRowsFit) {
+            active.forEachIndexed { index, popup ->
+                popup.place(
+                    slot = index, compact = true, grid = true,
+                    x = margin + (index % GRID_COLUMNS) * (COMPACT_WIDTH_PX + gap),
+                    y = margin + (index / GRID_COLUMNS) * (firstRow + gap),
+                    width = COMPACT_WIDTH_PX,
+                    mediaHeight = gridHeights[index]
+                )
+            }
+        } else {
+            val columnWidth = minOf(
+                COMPACT_WIDTH_PX,
+                (screenWidth - 2 * margin - (active.size - 1) * gap) / active.size
+            )
+            active.forEachIndexed { index, popup ->
+                popup.place(
+                    slot = index, compact = true, grid = true,
+                    x = margin + index * (columnWidth + gap),
+                    y = margin,
+                    width = columnWidth,
+                    mediaHeight = mediaHeight(popup, columnWidth, compact = true)
+                )
+            }
         }
     }
-
-    /**
-     * Vertical step between the two grid rows. Fixed rather than measured, because the
-     * first row is still shrinking into the grid when the second row is placed.
-     */
-    private fun gridRowPitch(): Int = GRID_ROW_PX + SLOT_GAP_PX
 
     private fun removePopup(popup: Popup) {
         popup.remove()
@@ -404,6 +454,12 @@ class OverlayPlayerService : Service() {
         private var normalParams: WindowManager.LayoutParams? = null
         /** Width / height of the camera picture, once known; the popup takes its shape. */
         private var contentAspect: Float? = null
+        /** Where [relayout] put this popup, and how big. */
+        private var layoutX: Int? = null
+        private var layoutY: Int? = null
+        private var layoutWidth: Int? = null
+        private var layoutMediaHeight: Int? = null
+        private var measuredFooterPx: Int = 0
         private var actionInFlight: Boolean = false
         val actionButtons = mutableListOf<ActionButton>()
         @Volatile private var mjpegRunning: Boolean = false
@@ -1416,9 +1472,8 @@ class OverlayPlayerService : Service() {
         }
 
         /**
-         * The camera's picture size is known: reshape the popup to match it so the whole
-         * frame shows (tall doorbells and stacked dual-lens cameras included). Popups sharing
-         * the screen keep their slot size and show the whole frame with bars at the sides.
+         * The camera's picture size is known: lay the popups out again so this one is as
+         * tall as its picture needs and the whole frame shows.
          */
         fun fitToContent(width: Float, height: Float) {
             if (width <= 0f || height <= 0f || closing) return
@@ -1426,31 +1481,63 @@ class OverlayPlayerService : Service() {
             val previous = contentAspect
             if (previous != null && kotlin.math.abs(previous - aspect) < ASPECT_TOLERANCE) return
             contentAspect = aspect
-            if (!fitsContentShape()) return
-            moveTo(slot, compact, grid, force = true)
+            relayout()
         }
 
-        /** A lone popup with no size given by the caller takes the camera's shape. */
-        private fun fitsContentShape(): Boolean =
-            !compact && style.width == null && style.height == null &&
-                streamType != StreamType.Notification
+        /** Width of this popup when it's the first (full-size) one. */
+        fun fullWidth(): Int = style.width ?: if (streamType == StreamType.Notification) {
+            NOTIFICATION_WIDTH_PX
+        } else {
+            OVERLAY_WIDTH_PX
+        }
 
-        /** Video size for a lone popup: as wide as usual, as tall as the picture needs, within limits. */
-        private fun fittedMediaSize(): Pair<Int, Int>? {
-            val aspect = contentAspect ?: return null
-            if (!fitsContentShape()) return null
-            val screenHeight = resources.displayMetrics.heightPixels
-            val maxHeight = minOf(
-                MAX_FITTED_MEDIA_HEIGHT_PX,
-                (screenHeight * MAX_FITTED_SCREEN_FRACTION).toInt()
-            ).coerceAtLeast(OVERLAY_HEIGHT_PX)
-            var w = OVERLAY_WIDTH_PX
-            var h = (w / aspect).toInt()
-            if (h > maxHeight) {
-                h = maxHeight
-                w = (h * aspect).toInt().coerceAtLeast(MIN_FITTED_WIDTH_PX)
+        /** Video height at [width]: what the picture's shape needs, or the usual size. */
+        fun naturalMediaHeight(width: Int, compact: Boolean): Int {
+            val fixedHeight = !compact && style.height != null
+            val aspect = contentAspect
+            if (aspect == null || fixedHeight || streamType == StreamType.Notification) {
+                return if (compact) COMPACT_HEIGHT_PX else OVERLAY_HEIGHT_PX
             }
-            return w to h.coerceAtLeast(MIN_MEDIA_HEIGHT_PX)
+            return (width / aspect).toInt().coerceAtLeast(MIN_MEDIA_HEIGHT_PX)
+        }
+
+        /** Room the title, text and door button take besides the video. */
+        fun footerHeightEstimate(): Int {
+            textOverlayView?.height?.takeIf { it > 0 }?.let { return it }
+            val view = overlayView
+            val media = mediaContainerView
+            if (view != null && media != null && view.height > 0 && media.height > 0) {
+                // Taken mid-resize the two heights can disagree, so keep the largest seen.
+                measuredFooterPx = maxOf(measuredFooterPx, view.height - media.height)
+            }
+            if (measuredFooterPx > 0) return measuredFooterPx
+            if (streamType == StreamType.Notification) {
+                return view?.height?.takeIf { it > 0 } ?: FOOTER_ALLOWANCE_PX
+            }
+            return if (showNotification || actions.isNotEmpty()) FOOTER_ALLOWANCE_PX else 0
+        }
+
+        /** Move and resize to where [relayout] put this popup (animated once it's on screen). */
+        fun place(
+            slot: Int,
+            compact: Boolean,
+            grid: Boolean,
+            x: Int,
+            y: Int,
+            width: Int,
+            mediaHeight: Int
+        ) {
+            layoutX = x
+            layoutY = y
+            layoutWidth = width
+            layoutMediaHeight = mediaHeight
+            if (overlayView == null) {
+                this.slot = slot
+                this.compact = compact
+                this.grid = grid
+                return
+            }
+            moveTo(slot, compact, grid, force = true)
         }
 
         /** Keep a separate text footer window lined up under (or over) the video. */
@@ -1562,7 +1649,7 @@ class OverlayPlayerService : Service() {
                 style.position == NotificationPosition.BottomLeft
 
         fun overlayWidth(): Int =
-            fittedMediaSize()?.first ?: if (compact) {
+            layoutWidth ?: if (compact) {
                 COMPACT_WIDTH_PX
             } else {
                 style.width ?: if (streamType == StreamType.Notification) {
@@ -1574,11 +1661,11 @@ class OverlayPlayerService : Service() {
 
         /** Height of the video area when the popup isn't given an explicit size. */
         private fun mediaHeightPx(): Int =
-            fittedMediaSize()?.second ?: if (compact) COMPACT_HEIGHT_PX else OVERLAY_HEIGHT_PX
+            layoutMediaHeight ?: if (compact) COMPACT_HEIGHT_PX else OVERLAY_HEIGHT_PX
 
         /** Distance from the screen edge: popups sit side by side, one per slot. */
         fun slotX(): Int =
-            if (grid) {
+            layoutX ?: if (grid) {
                 OVERLAY_MARGIN_PX + (slot % GRID_COLUMNS) * (COMPACT_WIDTH_PX + SLOT_GAP_PX)
             } else {
                 OVERLAY_MARGIN_PX + (0 until slot).sumOf { SLOT_WIDTHS_PX[it] + SLOT_GAP_PX }
@@ -1586,7 +1673,7 @@ class OverlayPlayerService : Service() {
 
         /** Distance from the top (or bottom) edge: the second grid row sits below the first. */
         fun slotY(): Int =
-            if (grid) OVERLAY_MARGIN_PX + (slot / GRID_COLUMNS) * gridRowPitch() else OVERLAY_MARGIN_PX
+            layoutY ?: OVERLAY_MARGIN_PX
 
         private fun overlayHeight(): Int =
             (if (compact) null else style.height) ?: if (streamType == StreamType.Notification) {
@@ -1695,8 +1782,8 @@ class OverlayPlayerService : Service() {
         /** From this many popups, they're laid out two by two. */
         private const val GRID_THRESHOLD = 4
         private const val GRID_COLUMNS = 2
-        /** Height of a grid row: a compact video plus its title and door button. */
-        private const val GRID_ROW_PX = 420
+        /** Room assumed for a popup's title and door button before it has been measured. */
+        private const val FOOTER_ALLOWANCE_PX = 140
         /** How far another popup must be, in a direction, to count as "that way". */
         private const val NAVIGATION_SLACK_PX = 40
         private const val MAX_DIM_PERCENT = 80
@@ -1722,11 +1809,6 @@ class OverlayPlayerService : Service() {
         private const val OVERLAY_WIDTH_PX = 640
         private const val OVERLAY_HEIGHT_PX = 360
         private const val MIN_MEDIA_HEIGHT_PX = 120
-        /** A lone popup grows taller for tall cameras, up to this (and a share of the screen). */
-        private const val MAX_FITTED_MEDIA_HEIGHT_PX = 600
-        private const val MAX_FITTED_SCREEN_FRACTION = 0.6f
-        /** Narrowest a tall camera's popup gets, so its title and door button still fit. */
-        private const val MIN_FITTED_WIDTH_PX = 440
         private const val ASPECT_TOLERANCE = 0.02f
         private const val MIN_FOOTER_HEIGHT_PX = 1
         private const val NOTIFICATION_WIDTH_PX = 512
