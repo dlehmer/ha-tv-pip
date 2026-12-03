@@ -534,7 +534,7 @@ private fun PlayerScreen(
                         // Android TV D-pad focus can be trapped by Media3's built-in controller.
                         // Phase 1 keeps playback in Media3 and exposes TV-friendly controls in Compose.
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         isFocusable = false
                         isFocusableInTouchMode = false
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
