@@ -1,0 +1,3 @@
+- Each TV reports its installed apps, and a new Launch app select opens any of them 📲
+- A Go to home screen button and an Installed apps sensor round it out 🏠
+- Update the TV app (Install or update TV app) to turn it on 🛠️
