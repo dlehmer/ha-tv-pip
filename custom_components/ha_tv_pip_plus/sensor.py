@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from .client import ReceiverClientError, ReceiverStatus, async_get_receiver_status
-from .const import CONF_CAMERA_DEFAULTS, DOMAIN
+from .apps import APPS_REFRESH_SECONDS, parse_apps
+from .client import (
+    ReceiverClientError,
+    ReceiverStatus,
+    async_get_receiver_status,
+    async_list_apps,
+)
+from .const import CONF_CAMERA_DEFAULTS, CONF_TOKEN, DOMAIN
 from .entity import ReceiverEntity
 from .remote import remote_registry
 from .repairs import async_update_version_alignment_issue
@@ -63,6 +69,9 @@ else:
             DIAGNOSTIC = "diagnostic"
 
 
+SCAN_INTERVAL = timedelta(seconds=APPS_REFRESH_SECONDS)
+
+
 async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> None:
     """Set up HA TV PiP Plus receiver sensors."""
 
@@ -81,6 +90,7 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
         ]
     )
     async_add_entities([ReceiverSavedCameraDefaultsSensor(entry, hass=hass)], True)
+    async_add_entities([ReceiverInstalledAppsSensor(entry, hass=hass)], True)
 
 
 class ReceiverPollingSensor(ReceiverEntity, SensorEntity):
@@ -703,3 +713,34 @@ def _compatibility_summary(status: ReceiverStatus) -> str:
             "Update the Android receiver app before sending camera commands."
         )
     return "Receiver compatibility state is unknown."
+
+
+class ReceiverInstalledAppsSensor(ReceiverEntity, SensorEntity):
+    """How many apps are on the TV, with the app list as an attribute."""
+
+    def __init__(self, entry: Any, *, hass: Any | None = None) -> None:
+        super().__init__(entry, key="installed_apps", name="Installed apps")
+        self.hass = hass
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_icon = "mdi:apps"
+        self._attr_native_value: int | None = None
+        self._attr_available = False
+        self._attr_extra_state_attributes: dict[str, Any] = {}
+
+    async def async_update(self) -> None:
+        """Ask the TV which apps it has."""
+
+        try:
+            payload = await async_list_apps(
+                self.host, self.port, token=str(self.entry.data[CONF_TOKEN])
+            )
+        except ReceiverClientError:
+            self._attr_available = False
+            return
+
+        apps = parse_apps(payload)
+        self._attr_available = True
+        self._attr_native_value = len(apps)
+        self._attr_extra_state_attributes = {
+            "apps": {app.label: app.package for app in apps}
+        }

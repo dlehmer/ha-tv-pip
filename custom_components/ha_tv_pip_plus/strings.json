@@ -266,6 +266,9 @@
       },
       "install_tv_app": {
         "name": "Install or update TV app"
+      },
+      "go_home": {
+        "name": "Go to home screen"
       }
     },
     "sensor": {
@@ -301,6 +304,9 @@
       },
       "stream_type": {
         "name": "Active Stream Type"
+      },
+      "installed_apps": {
+        "name": "Installed apps"
       }
     },
     "switch": {
@@ -366,6 +372,9 @@
           "duck": "Lower the volume",
           "mute": "Mute"
         }
+      },
+      "launch_app": {
+        "name": "Launch app"
       }
     }
   },
