@@ -1,6 +1,6 @@
 # What's New ✨
 
-## Unreleased - Open Any App 📲
+## 1.40.0 - Open Any App 📲
 
 - Each TV reports its installed apps, and a new Launch app select opens any of them 📲
 - A Go to home screen button and an Installed apps sensor round it out 🏠
