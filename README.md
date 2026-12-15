@@ -71,6 +71,12 @@ tap_action:
     option: Netflix
 ```
 
+To show each app's icon on a dashboard, the integration saves the icons the TV sends and
+serves them at `/ha_tv_pip_plus_icons/<package name>.png`. The **Launch app** select also
+uses the icon of the app you opened last as its picture, and the **Installed apps** sensor
+lists every app's icon address in its `icons` attribute. A ready-made tile grid is in
+[`examples/home-assistant-dashboards/app-launcher-icons.yaml`](examples/home-assistant-dashboards/app-launcher-icons.yaml).
+
 It needs the TV app from this release (use **Install or update TV app**) and the
 overlay permission you already grant for popups, and it works for TVs on your home
 network (not Remote Receiver Mode yet). Apps only show up if they have a TV launcher
@@ -353,7 +359,7 @@ This repository is a monorepo that contains the receiver app, Home Assistant int
 - `brand/`: HACS repository presentation assets 🎨
 - `website/`: Vite promotional website 🌐
 - `docs/`: Architecture, roadmap, and development notes 📚
-- `examples/`: Example Home Assistant automations ⚙️
+- `examples/`: Example Home Assistant automations and dashboards ⚙️
 
 ### Monorepo Layout 🧱
 

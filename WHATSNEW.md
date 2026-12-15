@@ -1,5 +1,12 @@
 # What's New ✨
 
+## 1.41.0 - App Icons 🖼️
+
+- The TV sends each app's icon to Home Assistant, which saves them for your dashboards 🖼️
+- The Launch app select shows the icon of the app you opened last 📲
+- The Installed apps sensor lists every icon address, and there's a ready-made tile grid example 🧩
+- Update the TV app (Install or update TV app) to turn it on 🛠️
+
 ## 1.40.0 - Open Any App 📲
 
 - Each TV reports its installed apps, and a new Launch app select opens any of them 📲

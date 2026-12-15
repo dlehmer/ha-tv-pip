@@ -14,6 +14,7 @@ from .client import (
 )
 from .const import CONF_CAMERA_DEFAULTS, CONF_TOKEN, DOMAIN
 from .entity import ReceiverEntity
+from .icons import async_sync_icons, icon_url
 from .remote import remote_registry
 from .repairs import async_update_version_alignment_issue
 from .restreaming import RESTREAMING_PROVIDER_STATUS, restreaming_provider_metadata
@@ -741,6 +742,18 @@ class ReceiverInstalledAppsSensor(ReceiverEntity, SensorEntity):
         apps = parse_apps(payload)
         self._attr_available = True
         self._attr_native_value = len(apps)
+        with_icon = await async_sync_icons(
+            self.hass,
+            self.host,
+            self.port,
+            token=str(self.entry.data[CONF_TOKEN]),
+            apps=apps,
+        )
         self._attr_extra_state_attributes = {
-            "apps": {app.label: app.package for app in apps}
+            "apps": {app.label: app.package for app in apps},
+            "icons": {
+                app.label: icon_url(app.package)
+                for app in apps
+                if app.package in with_icon
+            },
         }

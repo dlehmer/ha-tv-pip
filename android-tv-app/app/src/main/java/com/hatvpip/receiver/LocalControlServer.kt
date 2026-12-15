@@ -94,6 +94,7 @@ class LocalControlServer(
             request.method == "POST" && request.path == "/management/remote" -> managementRemoteResponse(request)
             request.method == "POST" && request.path == "/apps" -> appsResponse(request)
             request.method == "POST" && request.path == "/apps/launch" -> appLaunchResponse(request)
+            request.method == "POST" && request.path == "/apps/icons" -> appIconsResponse(request)
             request.method == "POST" && request.path == "/apps/home" -> appHomeResponse(request)
             request.path in KNOWN_ENDPOINTS -> HttpResponse.json(
                 status = 405,
@@ -136,6 +137,7 @@ class LocalControlServer(
                         .put(endpoint("POST", "/management/remote", "Store remote receiver settings"))
                         .put(endpoint("POST", "/apps", "List the apps installed on this TV"))
                         .put(endpoint("POST", "/apps/launch", "Open an app or deep link"))
+                        .put(endpoint("POST", "/apps/icons", "Get app icons as base64 PNG"))
                         .put(endpoint("POST", "/apps/home", "Go to the TV home screen"))
                 )
         )
@@ -407,6 +409,44 @@ class LocalControlServer(
         )
     }
 
+    private fun appIconsResponse(request: HttpRequest): HttpResponse {
+        val authFailure = authorizeRequest(body = request.body, request = request)
+        if (authFailure != null) return authFailure
+
+        val json = runCatching { JSONObject(request.body.ifBlank { "{}" }) }.getOrElse {
+            return HttpResponse.json(
+                status = 400,
+                body = JSONObject().put("error", "Invalid app icons payload")
+            )
+        }
+        val requested = AppIconRequest.cleanApps(
+            buildList {
+                val apps = json.optJSONArray("apps")
+                if (apps != null) for (index in 0 until apps.length()) add(apps.optString(index))
+            }
+        )
+        val size = AppIconRequest.clampSize(
+            if (json.has("size")) json.optInt("size", AppIconRequest.DEFAULT_SIZE) else null
+        )
+
+        val known = InstalledApps.list(context, includeMobile = true)
+        val icons = JSONObject()
+        val missing = org.json.JSONArray()
+        for (app in requested) {
+            val packageName = AppCatalog.resolve(app, known)
+            val png = packageName?.let { AppIcons.pngBase64(context, it, size) }
+            if (packageName != null && png != null) {
+                icons.put(packageName, png)
+            } else {
+                missing.put(app)
+            }
+        }
+        return HttpResponse.json(
+            status = 200,
+            body = JSONObject().put("size", size).put("icons", icons).put("missing", missing)
+        )
+    }
+
     private fun appHomeResponse(request: HttpRequest): HttpResponse {
         val authFailure = authorizeRequest(body = request.body, request = request)
         if (authFailure != null) return authFailure
@@ -556,6 +596,7 @@ class LocalControlServer(
             "/management/remote",
             "/apps",
             "/apps/launch",
+            "/apps/icons",
             "/apps/home"
         )
     }
@@ -571,7 +612,7 @@ private fun allowedMethodsFor(path: String): JSONArray =
     JSONArray().apply {
         when (path) {
             "/", "/status" -> put("GET")
-            "/pair/start", "/pair/confirm", "/pair/reset", "/show", "/close", "/management/open", "/management/launcher", "/management/remote", "/apps", "/apps/launch", "/apps/home" -> put("POST")
+            "/pair/start", "/pair/confirm", "/pair/reset", "/show", "/close", "/management/open", "/management/launcher", "/management/remote", "/apps", "/apps/launch", "/apps/icons", "/apps/home" -> put("POST")
         }
     }
 

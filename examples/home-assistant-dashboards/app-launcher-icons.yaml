@@ -1,0 +1,46 @@
+# App launcher with icons: one tile per app, tap to open it on the TV.
+#
+# Replace `select.living_room_tv_launch_app` with your TV's Launch app entity, and
+# add or remove tiles. The picture is the app's own icon, saved by the integration at
+# /ha_tv_pip_plus_icons/<package name>.png (the TV's Installed apps sensor lists every
+# app's name and icon address under its `icons` attribute). Icons appear after the TV
+# has been reachable once with the 1.41 TV app.
+type: grid
+columns: 4
+square: false
+cards:
+  - type: picture
+    image: /ha_tv_pip_plus_icons/com.netflix.ninja.png
+    tap_action:
+      action: perform-action
+      perform_action: select.select_option
+      target:
+        entity_id: select.living_room_tv_launch_app
+      data:
+        option: Netflix
+  - type: picture
+    image: /ha_tv_pip_plus_icons/com.google.android.youtube.tv.png
+    tap_action:
+      action: perform-action
+      perform_action: select.select_option
+      target:
+        entity_id: select.living_room_tv_launch_app
+      data:
+        option: YouTube
+  - type: picture
+    image: /ha_tv_pip_plus_icons/com.disney.disneyplus.png
+    tap_action:
+      action: perform-action
+      perform_action: select.select_option
+      target:
+        entity_id: select.living_room_tv_launch_app
+      data:
+        option: Disney+
+  - type: button
+    name: Home
+    icon: mdi:home
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.living_room_tv_go_to_home_screen
