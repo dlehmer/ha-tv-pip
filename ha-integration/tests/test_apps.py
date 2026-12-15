@@ -218,3 +218,51 @@ def test_go_home_button_sends_the_tv_home(monkeypatch: pytest.MonkeyPatch) -> No
     _calls(monkeypatch, ReceiverClientError("cannot_connect"))
     with pytest.raises(button.HomeAssistantError):
         asyncio.run(button.ReceiverGoHomeButton(FakeHass(), _entry()).async_press())
+
+
+def test_entities_show_icons_once_the_tv_has_sent_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    import custom_components.ha_tv_pip_plus.icons as icons
+
+    png = b"\x89PNG\r\n\x1a\nfake"
+
+    async def fake_icons(
+        host: str, port: int, *, token: str, apps: list[str], size: int = 128
+    ) -> dict[str, Any]:
+        import base64
+
+        return {"icons": {app: base64.b64encode(png).decode() for app in apps}}
+
+    monkeypatch.setattr(icons, "async_get_app_icons", fake_icons)
+
+    class Config:
+        def path(self, *parts: str) -> str:
+            return str(tmp_path.joinpath(*parts))
+
+    hass = FakeHass()
+    hass.config = Config()  # type: ignore[attr-defined]
+
+    selects: list[Any] = []
+
+    def add(entities: list[Any], update_before_add: bool = False) -> None:
+        selects.extend(entities)
+
+    asyncio.run(select_platform.async_setup_entry(hass, _entry(), add))
+    entity = selects[-1]
+    _calls(monkeypatch, APPS_PAYLOAD)
+    asyncio.run(entity.async_update())
+
+    assert entity.entity_picture is None
+    _calls(monkeypatch, {"accepted": True})
+    asyncio.run(entity.async_select_option("Netflix"))
+    assert entity.entity_picture == "/ha_tv_pip_plus_icons/com.netflix.ninja.png"
+
+    apps_sensor = sensor.ReceiverInstalledAppsSensor(_entry(), hass=hass)
+    _calls(monkeypatch, APPS_PAYLOAD)
+    asyncio.run(apps_sensor.async_update())
+    shown = apps_sensor._attr_extra_state_attributes["icons"]
+    assert shown["YouTube"] == (
+        "/ha_tv_pip_plus_icons/com.google.android.youtube.tv.png"
+    )
+    assert (tmp_path / ".ha_tv_pip_plus_app_icons" / "com.netflix.ninja.png").exists()

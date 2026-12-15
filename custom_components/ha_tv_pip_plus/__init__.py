@@ -7,6 +7,7 @@ from typing import Any
 from .actions import async_load_camera_buttons, async_register_action_view
 from .appearance import async_load_appearance
 from .client import ReceiverClientError, async_reset_receiver_pairing
+from .icons import async_register_icon_path
 from .const import (
     CONF_DEVICE_ID,
     CONF_HOST,
@@ -45,6 +46,7 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
     hass.data.setdefault(DOMAIN, {}).setdefault("entries", {})[entry.entry_id] = entry
     await async_register_services(hass)
     async_register_action_view(hass)
+    await async_register_icon_path(hass)
     await async_load_camera_buttons(hass)
     await async_load_appearance(hass)
     await async_setup_remote_api(hass)

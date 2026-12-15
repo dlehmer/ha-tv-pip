@@ -419,6 +419,26 @@ async def async_launch_app(
     return bool(response.get("accepted", False))
 
 
+async def async_get_app_icons(
+    host: str,
+    port: int,
+    *,
+    token: str,
+    apps: list[str],
+    size: int = 128,
+) -> dict[str, Any]:
+    """Ask the paired receiver for app icons as base64 PNGs, keyed by package."""
+
+    return await asyncio.to_thread(
+        _post_json,
+        host,
+        port,
+        "/apps/icons",
+        {"apps": apps, "size": size},
+        token,
+    )
+
+
 async def async_go_home(host: str, port: int, *, token: str) -> bool:
     """Ask the paired receiver to go to the TV home screen."""
 

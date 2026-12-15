@@ -10,6 +10,7 @@ from .apps import APPS_REFRESH_SECONDS, ReceiverApp, parse_apps
 from .client import ReceiverClientError, async_launch_app, async_list_apps
 from .const import CONF_TOKEN
 from .entity import ReceiverEntity
+from .icons import async_sync_icons, icon_url
 from .schedule import (
     CONF_DND_ENTITY_STATE,
     CONF_WAKE_MODE,
@@ -143,10 +144,20 @@ class ReceiverAppLauncherSelect(ReceiverEntity, SelectEntity):
         self._apps: tuple[ReceiverApp, ...] = ()
         self._last_launched: str | None = None
         self._attr_options: list[str] = []
+        self._with_icon: set[str] = set()
 
     @property
     def current_option(self) -> str | None:
         return self._last_launched
+
+    @property
+    def entity_picture(self) -> str | None:
+        """The icon of the app opened last, once the TV has sent it."""
+
+        for app in self._apps:
+            if app.label == self._last_launched and app.package in self._with_icon:
+                return icon_url(app.package)
+        return None
 
     async def async_update(self) -> None:
         """Refresh the list of apps on the TV."""
@@ -163,6 +174,13 @@ class ReceiverAppLauncherSelect(ReceiverEntity, SelectEntity):
         self._apps = parse_apps(payload)
         self._attr_options = [app.label for app in self._apps]
         self._attr_available = True
+        self._with_icon = await async_sync_icons(
+            self.hass,
+            self.host,
+            self.port,
+            token=str(self.entry.data[CONF_TOKEN]),
+            apps=self._apps,
+        )
 
     async def async_select_option(self, option: str) -> None:
         """Open the chosen app on the TV."""
