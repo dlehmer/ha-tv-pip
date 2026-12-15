@@ -52,6 +52,30 @@ the moment of the ring (optionally zoomed in) while a slow TV wakes up. See
 [the integration README](custom_components/ha_tv_pip_plus/README.md#do-not-disturb-)
 for details.
 
+## Open Any App on Any TV 📲
+
+Every TV now reports the apps it has installed, and Home Assistant can open any of
+them. Each TV gets a **Launch app** select (pick an app and it opens), an **Installed
+apps** diagnostic sensor (a count, plus a name-to-package list in its attributes), and
+a **Go to home screen** button. The TV app does the launching itself, which works for
+apps that Android TV Remote's "open by app ID" can't reach. For a dashboard button, call
+`select.select_option` on the TV's **Launch app** entity:
+
+```yaml
+tap_action:
+  action: perform-action
+  perform_action: select.select_option
+  target:
+    entity_id: select.living_room_tv_launch_app
+  data:
+    option: Netflix
+```
+
+It needs the TV app from this release (use **Install or update TV app**) and the
+overlay permission you already grant for popups, and it works for TVs on your home
+network (not Remote Receiver Mode yet). Apps only show up if they have a TV launcher
+icon; two apps with the same name are listed as `Name (package.name)`.
+
 ## Installing the Original Way 🧰
 
 HA TV PiP needs two installed parts:

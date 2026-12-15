@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from .appearance import CONF_TV_MEDIA_BEHAVIOR, TV_MEDIA_BEHAVIORS, tv_media_behavior
+from .apps import APPS_REFRESH_SECONDS, ReceiverApp, parse_apps
+from .client import ReceiverClientError, async_launch_app, async_list_apps
+from .const import CONF_TOKEN
+from .entity import ReceiverEntity
 from .schedule import (
     CONF_DND_ENTITY_STATE,
     CONF_WAKE_MODE,
@@ -24,12 +29,19 @@ if TYPE_CHECKING:
 
         CONFIG = "config"
 
+    class HomeAssistantError(Exception):
+        """Fallback Home Assistant error for unit tests."""
+
 
 else:
     try:
         from homeassistant.components.select import SelectEntity
         from homeassistant.const import EntityCategory
+        from homeassistant.exceptions import HomeAssistantError
     except ModuleNotFoundError:
+
+        class HomeAssistantError(Exception):
+            """Fallback Home Assistant error for unit tests."""
 
         class SelectEntity:
             """Fallback base for unit tests outside Home Assistant."""
@@ -38,6 +50,9 @@ else:
             """Fallback entity category for unit tests outside Home Assistant."""
 
             CONFIG = "config"
+
+
+SCAN_INTERVAL = timedelta(seconds=APPS_REFRESH_SECONDS)
 
 
 async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> None:
@@ -81,6 +96,7 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
             ),
         ]
     )
+    async_add_entities([ReceiverAppLauncherSelect(hass, entry)], True)
 
 
 class ReceiverScheduleSelect(ReceiverScheduleEntity, SelectEntity):
@@ -113,3 +129,58 @@ class ReceiverScheduleSelect(ReceiverScheduleEntity, SelectEntity):
         if option not in self._attr_options:
             raise ValueError(f"Unsupported option: {option}")
         await self._async_set(self._option_key, option)
+
+
+class ReceiverAppLauncherSelect(ReceiverEntity, SelectEntity):
+    """Pick an app and the TV opens it. The options are the apps installed on the TV."""
+
+    def __init__(self, hass: Any, entry: Any) -> None:
+        super().__init__(entry, key="launch_app", name="Launch app")
+        self.hass = hass
+        self._attr_icon = "mdi:apps"
+        self._attr_should_poll = True
+        self._attr_available = False
+        self._apps: tuple[ReceiverApp, ...] = ()
+        self._last_launched: str | None = None
+        self._attr_options: list[str] = []
+
+    @property
+    def current_option(self) -> str | None:
+        return self._last_launched
+
+    async def async_update(self) -> None:
+        """Refresh the list of apps on the TV."""
+
+        try:
+            payload = await async_list_apps(
+                self.host, self.port, token=str(self.entry.data[CONF_TOKEN])
+            )
+        except ReceiverClientError:
+            # Off, asleep, or running a TV app from before app launching existed.
+            self._attr_available = False
+            return
+
+        self._apps = parse_apps(payload)
+        self._attr_options = [app.label for app in self._apps]
+        self._attr_available = True
+
+    async def async_select_option(self, option: str) -> None:
+        """Open the chosen app on the TV."""
+
+        if option not in self._attr_options:
+            raise ValueError(f"Unsupported option: {option}")
+        try:
+            accepted = await async_launch_app(
+                self.host,
+                self.port,
+                token=str(self.entry.data[CONF_TOKEN]),
+                app=option,
+            )
+        except ReceiverClientError as error:
+            raise HomeAssistantError(f"Could not open {option}: {error}") from error
+        if not accepted:
+            raise HomeAssistantError(f"The TV did not accept opening {option}")
+        self._last_launched = option
+        write_state = getattr(self, "async_write_ha_state", None)
+        if callable(write_state):
+            write_state()

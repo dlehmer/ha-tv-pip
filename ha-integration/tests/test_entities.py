@@ -185,6 +185,7 @@ def test_sensor_setup_adds_status_sensor() -> None:
         "device-1_last_camera_result",
         "device-1_restreaming_provider_status",
         "device-1_saved_camera_defaults",
+        "device-1_installed_apps",
     ]
     assert [entity._attr_translation_key for entity in added] == [
         "status",
@@ -198,9 +199,11 @@ def test_sensor_setup_adds_status_sensor() -> None:
         "last_camera_result",
         "restreaming_provider_status",
         "saved_camera_defaults",
+        "installed_apps",
     ]
     assert not hasattr(added[0], "_attr_entity_category")
     assert [entity._attr_entity_category for entity in added[1:]] == [
+        "diagnostic",
         "diagnostic",
         "diagnostic",
         "diagnostic",
@@ -256,6 +259,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "device-1_close_pip",
         "device-1_grant_overlay_permission",
         "device-1_install_tv_app",
+        "device-1_go_home",
     ]
     assert [entity._attr_name for entity in added] == [
         "Open Launcher",
@@ -265,6 +269,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "Close PiP",
         "Grant Overlay Permission",
         "Install or Update TV App",
+        "Go to home screen",
     ]
     assert [entity._attr_translation_key for entity in added] == [
         "open_launcher",
@@ -274,6 +279,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "close_pip",
         "grant_overlay_permission",
         "install_tv_app",
+        "go_home",
     ]
     assert added[0]._attr_entity_category == "config"
     assert added[1]._attr_entity_category == "config"
@@ -282,6 +288,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
     assert not hasattr(added[4], "_attr_entity_category")
     assert added[5]._attr_entity_category == "config"
     assert added[6]._attr_entity_category == "config"
+    assert not hasattr(added[7], "_attr_entity_category")
 
 
 def test_switch_setup_adds_launcher_visibility_switch() -> None:
@@ -1592,7 +1599,11 @@ def test_schedule_entities_read_and_write_tv_options() -> None:
     assert entry.options["do_not_disturb_start"] == "21:15:00"
 
     selects: list[Any] = []
-    asyncio.run(select_platform.async_setup_entry(hass, entry, selects.extend))
+
+    def add_selects(entities: list[Any], update_before_add: bool = False) -> None:
+        selects.extend(entities)
+
+    asyncio.run(select_platform.async_setup_entry(hass, entry, add_selects))
     wake = selects[0]
     assert wake.current_option == "always"
     asyncio.run(wake.async_select_option("scheduled"))

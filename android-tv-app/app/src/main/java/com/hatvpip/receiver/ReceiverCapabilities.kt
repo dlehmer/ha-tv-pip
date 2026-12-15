@@ -33,4 +33,5 @@ object ReceiverCapabilities {
             .put("localPairing", true)
             .put("remoteReceiverSettings", true)
             .put("overlayActions", true)
+            .put("appLauncher", true)
 }

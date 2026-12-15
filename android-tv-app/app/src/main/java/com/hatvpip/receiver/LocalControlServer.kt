@@ -92,6 +92,9 @@ class LocalControlServer(
             request.method == "POST" && request.path == "/management/name" -> managementNameResponse(request)
             request.method == "POST" && request.path == "/management/launcher" -> managementLauncherResponse(request)
             request.method == "POST" && request.path == "/management/remote" -> managementRemoteResponse(request)
+            request.method == "POST" && request.path == "/apps" -> appsResponse(request)
+            request.method == "POST" && request.path == "/apps/launch" -> appLaunchResponse(request)
+            request.method == "POST" && request.path == "/apps/home" -> appHomeResponse(request)
             request.path in KNOWN_ENDPOINTS -> HttpResponse.json(
                 status = 405,
                 body = JSONObject()
@@ -131,6 +134,9 @@ class LocalControlServer(
                         .put(endpoint("POST", "/management/name", "Set or reset receiver display name"))
                         .put(endpoint("POST", "/management/launcher", "Show or hide launcher icon"))
                         .put(endpoint("POST", "/management/remote", "Store remote receiver settings"))
+                        .put(endpoint("POST", "/apps", "List the apps installed on this TV"))
+                        .put(endpoint("POST", "/apps/launch", "Open an app or deep link"))
+                        .put(endpoint("POST", "/apps/home", "Go to the TV home screen"))
                 )
         )
 
@@ -351,6 +357,67 @@ class LocalControlServer(
         )
     }
 
+    private fun appsResponse(request: HttpRequest): HttpResponse {
+        val authFailure = authorizeRequest(body = request.body, request = request)
+        if (authFailure != null) return authFailure
+
+        val includeMobile = runCatching {
+            JSONObject(request.body.ifBlank { "{}" }).optBoolean("includeMobile", false)
+        }.getOrDefault(false)
+        return HttpResponse.json(
+            status = 200,
+            body = AppCatalog.toJson(InstalledApps.list(context, includeMobile))
+        )
+    }
+
+    private fun appLaunchResponse(request: HttpRequest): HttpResponse {
+        val authFailure = authorizeRequest(body = request.body, request = request)
+        if (authFailure != null) return authFailure
+
+        val json = runCatching { JSONObject(request.body.ifBlank { "{}" }) }.getOrElse {
+            return HttpResponse.json(
+                status = 400,
+                body = JSONObject().put("error", "Invalid app launch payload")
+            )
+        }
+        val app = json.optString("app").trim()
+        val uri = json.optString("uri").trim().ifEmpty { null }
+        if (app.isEmpty() && uri == null) {
+            return HttpResponse.json(
+                status = 400,
+                body = JSONObject().put("error", "`app` or `uri` is required")
+            )
+        }
+
+        val result = InstalledApps.launch(context, app, uri)
+        if (!result.accepted) {
+            return HttpResponse.json(
+                status = if (result.error == "app_not_found") 404 else 409,
+                body = JSONObject()
+                    .put("error", result.error ?: "launch_failed")
+                    .put("app", app)
+            )
+        }
+        return HttpResponse.json(
+            status = 202,
+            body = JSONObject()
+                .put("accepted", true)
+                .put("label", result.label)
+                .put("package", result.packageName)
+        )
+    }
+
+    private fun appHomeResponse(request: HttpRequest): HttpResponse {
+        val authFailure = authorizeRequest(body = request.body, request = request)
+        if (authFailure != null) return authFailure
+
+        return if (InstalledApps.goHome(context)) {
+            HttpResponse.json(status = 202, body = JSONObject().put("accepted", true))
+        } else {
+            HttpResponse.json(status = 409, body = JSONObject().put("error", "launch_failed"))
+        }
+    }
+
     private fun managementRemoteResponse(request: HttpRequest): HttpResponse {
         val authFailure = authorizeRequest(body = request.body, request = request)
         if (authFailure != null) return authFailure
@@ -486,7 +553,10 @@ class LocalControlServer(
             "/management/open",
             "/management/name",
             "/management/launcher",
-            "/management/remote"
+            "/management/remote",
+            "/apps",
+            "/apps/launch",
+            "/apps/home"
         )
     }
 }
@@ -501,7 +571,7 @@ private fun allowedMethodsFor(path: String): JSONArray =
     JSONArray().apply {
         when (path) {
             "/", "/status" -> put("GET")
-            "/pair/start", "/pair/confirm", "/pair/reset", "/show", "/close", "/management/open", "/management/launcher", "/management/remote" -> put("POST")
+            "/pair/start", "/pair/confirm", "/pair/reset", "/show", "/close", "/management/open", "/management/launcher", "/management/remote", "/apps", "/apps/launch", "/apps/home" -> put("POST")
         }
     }
 

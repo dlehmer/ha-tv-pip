@@ -12,6 +12,7 @@ from .adb_setup import (
 )
 from .client import (
     ReceiverClientError,
+    async_go_home,
     async_open_receiver,
 )
 from .const import CONF_DEVICE_ID, CONF_NAME, CONF_TOKEN
@@ -74,6 +75,7 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
             ReceiverCloseButton(hass, entry),
             ReceiverGrantOverlayButton(hass, entry),
             ReceiverInstallAppButton(hass, entry),
+            ReceiverGoHomeButton(hass, entry),
         ]
     )
 
@@ -181,6 +183,45 @@ class ReceiverOpenButton(ReceiverEntity, ButtonEntity):
             self.hass,
             self.entry,
             command_type="open_launcher",
+            status="accepted" if accepted else "failed",
+            reason=None if accepted else "receiver_command_rejected",
+        )
+
+
+class ReceiverGoHomeButton(ReceiverEntity, ButtonEntity):
+    """Button that sends the TV to its home screen."""
+
+    def __init__(self, hass: Any, entry: Any) -> None:
+        super().__init__(entry, key="go_home", name="Go to home screen")
+        self.hass = hass
+        self._attr_icon = "mdi:home"
+
+    async def async_press(self) -> None:
+        """Go to the TV's home screen."""
+
+        try:
+            accepted = await async_go_home(
+                self.host,
+                self.port,
+                token=str(self.entry.data[CONF_TOKEN]),
+            )
+        except ReceiverClientError as error:
+            _store_button_result(
+                self.hass,
+                self.entry,
+                command_type="go_home",
+                status="failed",
+                reason="receiver_command_failed",
+                detail=str(error),
+            )
+            raise HomeAssistantError(
+                f"Could not go to the home screen: {error}"
+            ) from error
+
+        _store_button_result(
+            self.hass,
+            self.entry,
+            command_type="go_home",
             status="accepted" if accepted else "failed",
             reason=None if accepted else "receiver_command_rejected",
         )

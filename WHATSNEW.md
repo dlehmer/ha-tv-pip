@@ -1,5 +1,11 @@
 # What's New ✨
 
+## Unreleased - Open Any App 📲
+
+- Each TV reports its installed apps, and a new Launch app select opens any of them 📲
+- A Go to home screen button and an Installed apps sensor round it out 🏠
+- Update the TV app (Install or update TV app) to turn it on 🛠️
+
 ## 1.39.2 - Taller Camera Popups 📐
 
 - Tall cameras get tall popups at their usual width, so you see them bigger and sharper 📐

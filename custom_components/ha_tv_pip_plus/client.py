@@ -137,6 +137,7 @@ class ReceiverCapabilities:
     receiver_name_management: bool
     local_pairing: bool
     remote_receiver_settings: bool
+    app_launcher: bool = False
 
 
 @dataclass(frozen=True)
@@ -376,6 +377,53 @@ async def async_open_receiver(host: str, port: int, *, token: str) -> bool:
         "/management/open",
         {},
         token,
+    )
+    return bool(response.get("accepted", False))
+
+
+async def async_list_apps(
+    host: str,
+    port: int,
+    *,
+    token: str,
+    include_mobile: bool = False,
+) -> dict[str, Any]:
+    """Ask the paired receiver for the apps installed on the TV."""
+
+    return await asyncio.to_thread(
+        _post_json,
+        host,
+        port,
+        "/apps",
+        {"includeMobile": include_mobile},
+        token,
+    )
+
+
+async def async_launch_app(
+    host: str,
+    port: int,
+    *,
+    token: str,
+    app: str = "",
+    uri: str = "",
+) -> bool:
+    """Ask the paired receiver to open an app (by listed name or package) or a link."""
+
+    payload: dict[str, Any] = {"app": app}
+    if uri:
+        payload["uri"] = uri
+    response = await asyncio.to_thread(
+        _post_json, host, port, "/apps/launch", payload, token
+    )
+    return bool(response.get("accepted", False))
+
+
+async def async_go_home(host: str, port: int, *, token: str) -> bool:
+    """Ask the paired receiver to go to the TV home screen."""
+
+    response = await asyncio.to_thread(
+        _post_json, host, port, "/apps/home", {}, token
     )
     return bool(response.get("accepted", False))
 
@@ -638,6 +686,7 @@ def _parse_capabilities(value: Any) -> ReceiverCapabilities | None:
         ),
         local_pairing=bool(value.get("localPairing", False)),
         remote_receiver_settings=bool(value.get("remoteReceiverSettings", False)),
+        app_launcher=bool(value.get("appLauncher", False)),
     )
 
 
