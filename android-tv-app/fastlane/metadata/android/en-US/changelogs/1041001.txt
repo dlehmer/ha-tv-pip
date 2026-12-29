@@ -1,0 +1,2 @@
+- Text notifications without buttons no longer pause, quiet or mute what's on the TV 🔔
+- Camera popups and notifications with buttons still follow your popup setting 🚪
