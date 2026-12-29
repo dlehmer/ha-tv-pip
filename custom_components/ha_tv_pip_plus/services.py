@@ -948,6 +948,10 @@ async def async_handle_show_notification(hass: Any, call: Any) -> None:
         command = _with_overlay_actions(
             hass, call, receiver, command, prefer_external=prefer_external
         )
+        if not command.actions:
+            # A text-only alert is a glance, not a visitor: whatever is playing
+            # carries on, whatever the popup media setting says.
+            command = replace(command, media_focus=None)
         woke_tv = await _async_wake_tv_for_popup(hass, receiver)
         transport = await _async_send_receiver_command(
             receiver,

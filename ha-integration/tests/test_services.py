@@ -1571,6 +1571,7 @@ def test_show_notification_service_applies_receiver_popup_defaults(
                 "height": command.height,
                 "position": command.position,
                 "width": command.width,
+                "media_focus": command.media_focus,
             }
         )
 
@@ -1592,6 +1593,8 @@ def test_show_notification_service_applies_receiver_popup_defaults(
             CONF_DEFAULT_HEIGHT: 240,
             CONF_DEFAULT_POSITION: "bottom_right",
             CONF_DEFAULT_WIDTH: 512,
+            # Popups pause this TV, but a text-only alert must not.
+            "tv_media_behavior": "pause",
         },
     )
     hass = FakeHass(entries=[entry])
@@ -1608,6 +1611,7 @@ def test_show_notification_service_applies_receiver_popup_defaults(
         "height": 240,
         "position": "bottom_right",
         "width": 512,
+        "media_focus": None,
     }
     command_result = hass.data["ha_tv_pip_plus"]["last_command_result"]["entry-1"]
     assert command_result["command_type"] == "show_notification"

@@ -1,5 +1,10 @@
 # What's New ✨
 
+## 1.41.1 - Text Alerts Keep Playing ▶️
+
+- Text notifications without buttons no longer pause, quiet or mute what's on the TV 🔔
+- Camera popups and notifications with buttons still follow your popup setting 🚪
+
 ## 1.41.0 - App Icons 🖼️
 
 - The TV sends each app's icon to Home Assistant, which saves them for your dashboards 🖼️
