@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from .adb_setup import (
     AdbSetupError,
+    async_grant_media_access,
     async_grant_overlay_permission,
     async_install_app,
 )
@@ -74,6 +75,7 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
             ReceiverTestButton(hass, entry),
             ReceiverCloseButton(hass, entry),
             ReceiverGrantOverlayButton(hass, entry),
+            ReceiverGrantMediaAccessButton(hass, entry),
             ReceiverInstallAppButton(hass, entry),
             ReceiverGoHomeButton(hass, entry),
         ]
@@ -110,6 +112,41 @@ class ReceiverGrantOverlayButton(ReceiverEntity, ButtonEntity):
             self.hass,
             self.entry,
             command_type="grant_overlay_permission",
+            status="accepted",
+            reason=None,
+        )
+
+
+class ReceiverGrantMediaAccessButton(ReceiverEntity, ButtonEntity):
+    """Let the TV app see what is playing, over network ADB."""
+
+    def __init__(self, hass: Any, entry: Any) -> None:
+        super().__init__(
+            entry, key="grant_media_access", name="Grant Media Access"
+        )
+        self.hass = hass
+        self._attr_entity_category = EntityCategory.CONFIG
+        self._attr_icon = "mdi:play-pause"
+
+    async def async_press(self) -> None:
+        """Connect over ADB and grant notification access."""
+
+        try:
+            await async_grant_media_access(self.hass, self.host)
+        except AdbSetupError as error:
+            _store_button_result(
+                self.hass,
+                self.entry,
+                command_type="grant_media_access",
+                status="failed",
+                reason=error.code,
+                detail=str(error),
+            )
+            raise HomeAssistantError(str(error)) from error
+        _store_button_result(
+            self.hass,
+            self.entry,
+            command_type="grant_media_access",
             status="accepted",
             reason=None,
         )

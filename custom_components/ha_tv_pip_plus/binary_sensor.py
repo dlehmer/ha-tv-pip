@@ -53,6 +53,8 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
             ReceiverConnectedBinarySensor(entry, hass=hass),
             ReceiverRemoteConnectedBinarySensor(entry, hass=hass),
             ReceiverOverlayPermissionBinarySensor(entry, hass=hass),
+            ReceiverScreenOnBinarySensor(entry, hass=hass),
+            ReceiverMediaPlayingBinarySensor(entry, hass=hass),
             ReceiverCameraRestreamingRecommendedBinarySensor(hass, entry),
             ReceiverDoNotDisturbActiveBinarySensor(hass, entry),
         ]
@@ -150,8 +152,8 @@ class ReceiverPollingBinarySensor(ReceiverEntity, BinarySensorEntity):
     ) -> None:
         super().__init__(entry, key=key, name=name)
         self.hass = hass
-        self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_is_on = False
+        self._attr_entity_category: str | None = EntityCategory.DIAGNOSTIC
+        self._attr_is_on: bool | None = False
         self._attr_extra_state_attributes: dict[str, Any] = {}
 
     async def async_update(self) -> None:
@@ -173,7 +175,7 @@ class ReceiverPollingBinarySensor(ReceiverEntity, BinarySensorEntity):
         self._attr_extra_state_attributes = self._extra_attributes(status)
         self._attr_extra_state_attributes["transport"] = transport
 
-    def _is_on_from_status(self, status: Any) -> bool:
+    def _is_on_from_status(self, status: Any) -> bool | None:
         raise NotImplementedError
 
     def _extra_attributes(self, status: Any) -> dict[str, Any]:
@@ -213,6 +215,47 @@ class ReceiverOverlayPermissionBinarySensor(ReceiverPollingBinarySensor):
     def _extra_attributes(self, status: Any) -> dict[str, Any]:
         attributes = super()._extra_attributes(status)
         attributes["overlay_permission"] = getattr(status, "overlay_permission", None)
+        return attributes
+
+
+class ReceiverTvStateBinarySensor(ReceiverPollingBinarySensor):
+    """TV state reported by the app; unknown when it can't be read."""
+
+    def __init__(
+        self, entry: Any, *, key: str, name: str, hass: Any | None = None
+    ) -> None:
+        super().__init__(entry, key=key, name=name, hass=hass)
+        self._attr_entity_category = None
+        self._attr_is_on = None
+
+    async def async_update(self) -> None:
+        await super().async_update()
+        if "last_error" in self._attr_extra_state_attributes:
+            self._attr_is_on = None
+
+
+class ReceiverScreenOnBinarySensor(ReceiverTvStateBinarySensor):
+    """Whether the TV device is awake."""
+
+    def __init__(self, entry: Any, *, hass: Any | None = None) -> None:
+        super().__init__(entry, key="screen_on", name="Screen On", hass=hass)
+
+    def _is_on_from_status(self, status: Any) -> bool | None:
+        return getattr(status, "screen_on", None)
+
+
+class ReceiverMediaPlayingBinarySensor(ReceiverTvStateBinarySensor):
+    """Whether something other than this app is playing."""
+
+    def __init__(self, entry: Any, *, hass: Any | None = None) -> None:
+        super().__init__(entry, key="media_playing", name="Media Playing", hass=hass)
+
+    def _is_on_from_status(self, status: Any) -> bool | None:
+        return getattr(status, "media_playing", None)
+
+    def _extra_attributes(self, status: Any) -> dict[str, Any]:
+        attributes = super()._extra_attributes(status)
+        attributes["source"] = getattr(status, "media_source", None)
         return attributes
 
 

@@ -1,5 +1,11 @@
 # What's New ✨
 
+## 1.42.0 - Is the TV On? 📺
+
+- New Screen on and Media playing sensors for each TV 👀
+- Press Grant media access so Media playing follows the TV's players instead of just its audio ▶️
+- Update the TV app (Install or update TV app) to turn it on 🛠️
+
 ## 1.41.1 - Text Alerts Keep Playing ▶️
 
 - Text notifications without buttons no longer pause, quiet or mute what's on the TV 🔔

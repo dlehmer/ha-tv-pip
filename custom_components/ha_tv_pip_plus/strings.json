@@ -243,6 +243,12 @@
       },
       "do_not_disturb_active": {
         "name": "Do not disturb active"
+      },
+      "screen_on": {
+        "name": "Screen on"
+      },
+      "media_playing": {
+        "name": "Media playing"
       }
     },
     "button": {
@@ -269,6 +275,9 @@
       },
       "go_home": {
         "name": "Go to home screen"
+      },
+      "grant_media_access": {
+        "name": "Grant media access"
       }
     },
     "sensor": {

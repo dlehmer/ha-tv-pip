@@ -227,6 +227,8 @@ def test_binary_sensor_setup_adds_connected_sensor() -> None:
         "device-1_connected",
         "device-1_remote_connected",
         "device-1_overlay_permission",
+        "device-1_screen_on",
+        "device-1_media_playing",
         "device-1_camera_restreaming_recommended",
         "device-1_do_not_disturb_active",
     ]
@@ -234,6 +236,8 @@ def test_binary_sensor_setup_adds_connected_sensor() -> None:
         "connected",
         "remote_connected",
         "overlay_permission",
+        "screen_on",
+        "media_playing",
         "camera_restreaming_recommended",
         "do_not_disturb_active",
     ]
@@ -241,6 +245,8 @@ def test_binary_sensor_setup_adds_connected_sensor() -> None:
         "diagnostic",
         "diagnostic",
         "diagnostic",
+        None,
+        None,
         "diagnostic",
         None,
     ]
@@ -258,6 +264,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "device-1_test_pip",
         "device-1_close_pip",
         "device-1_grant_overlay_permission",
+        "device-1_grant_media_access",
         "device-1_install_tv_app",
         "device-1_go_home",
     ]
@@ -268,6 +275,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "Test PiP",
         "Close PiP",
         "Grant Overlay Permission",
+        "Grant Media Access",
         "Install or Update TV App",
         "Go to home screen",
     ]
@@ -278,6 +286,7 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
         "test_pip",
         "close_pip",
         "grant_overlay_permission",
+        "grant_media_access",
         "install_tv_app",
         "go_home",
     ]
@@ -288,7 +297,8 @@ def test_button_setup_adds_open_test_and_close_buttons() -> None:
     assert not hasattr(added[4], "_attr_entity_category")
     assert added[5]._attr_entity_category == "config"
     assert added[6]._attr_entity_category == "config"
-    assert not hasattr(added[7], "_attr_entity_category")
+    assert added[7]._attr_entity_category == "config"
+    assert not hasattr(added[8], "_attr_entity_category")
 
 
 def test_switch_setup_adds_launcher_visibility_switch() -> None:

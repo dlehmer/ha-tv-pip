@@ -33,6 +33,9 @@ ADB_PAIR_ACTION = "com.dlehmer.hatvpipplus.action.ADB_PAIR"
 ADB_PAIR_RECEIVER = f"{APP_PACKAGE}/com.hatvpip.receiver.AdbPairingReceiver"
 GRANT_OVERLAY_COMMAND = f"appops set {APP_PACKAGE} SYSTEM_ALERT_WINDOW allow"
 CHECK_OVERLAY_COMMAND = f"appops get {APP_PACKAGE} SYSTEM_ALERT_WINDOW"
+MEDIA_ACCESS_SERVICE = f"{APP_PACKAGE}/com.hatvpip.receiver.TvMediaAccessService"
+GRANT_MEDIA_ACCESS_COMMAND = f"cmd notification allow_listener {MEDIA_ACCESS_SERVICE}"
+CHECK_MEDIA_ACCESS_COMMAND = "settings get secure enabled_notification_listeners"
 
 ERROR_HINTS = {
     "missing_library": (
@@ -116,6 +119,19 @@ async def async_grant_overlay_permission(hass: Any, host: str) -> None:
     device = await _async_connect(hass, host)
     try:
         await _async_grant_overlay(device)
+    finally:
+        await _async_close(device)
+
+
+async def async_grant_media_access(hass: Any, host: str) -> None:
+    """Grant notification access, which lets the app see what is playing."""
+
+    device = await _async_connect(hass, host)
+    try:
+        await _async_adb(device.shell(GRANT_MEDIA_ACCESS_COMMAND))
+        output = str(await _async_adb(device.shell(CHECK_MEDIA_ACCESS_COMMAND)))
+        if "TvMediaAccessService" not in output:
+            raise AdbSetupError("grant_failed", output.strip()[-200:])
     finally:
         await _async_close(device)
 
