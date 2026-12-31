@@ -42,6 +42,15 @@
             android:name=".LocalControlService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".TvMediaAccessService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <!-- Only the ADB shell (which holds DUMP) can start a pairing this way. -->
         <receiver
             android:name=".AdbPairingReceiver"

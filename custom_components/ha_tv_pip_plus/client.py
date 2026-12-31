@@ -206,6 +206,9 @@ class ReceiverStatus:
     raw: dict[str, Any]
     overlay_permission: str | None = None
     package_name: str | None = None
+    screen_on: bool | None = None
+    media_playing: bool | None = None
+    media_source: str | None = None
 
 
 async def async_start_pairing(
@@ -321,6 +324,11 @@ def receiver_status_from_payload(response: dict[str, Any]) -> ReceiverStatus:
     last_request = response.get("lastRequest")
     capabilities = _parse_capabilities(response.get("capabilities"))
     api_version = _optional_int(response.get("apiVersion"))
+    tv_state = response.get("tvState")
+    if not isinstance(tv_state, dict):
+        tv_state = {}
+    screen_on = tv_state.get("screenOn")
+    media_playing = tv_state.get("mediaPlaying")
     return ReceiverStatus(
         app=str(response.get("app", "HA TV PiP Plus Receiver")),
         version=str(response.get("version", "")),
@@ -354,6 +362,9 @@ def receiver_status_from_payload(response: dict[str, Any]) -> ReceiverStatus:
         raw=response,
         overlay_permission=_optional_text(response.get("overlayPermission")),
         package_name=_optional_text(response.get("packageName")),
+        screen_on=screen_on if isinstance(screen_on, bool) else None,
+        media_playing=media_playing if isinstance(media_playing, bool) else None,
+        media_source=_optional_text(tv_state.get("mediaSource")),
     )
 
 

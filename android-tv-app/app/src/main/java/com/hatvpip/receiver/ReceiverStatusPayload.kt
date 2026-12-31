@@ -39,6 +39,7 @@ object ReceiverStatusPayload {
                     .put("pairedClientName", pairing.pairedClientName)
             )
             .put("apiVersion", 1)
+            .put("tvState", TvState.toJson(context))
             .put("packageName", context.packageName)
             .put(
                 "overlayPermission",
