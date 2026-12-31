@@ -38,7 +38,7 @@ android {
         applicationId = "com.dlehmer.hatvpipplus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1041001
+        versionCode = 1042000
         versionName = "1.42.0"
         buildConfigField(
             "boolean",
